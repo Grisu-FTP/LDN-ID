@@ -1,0 +1,47 @@
+# Downloaded and built by setup.sh
+/third_party/
+
+# Files for the SD card, made by build.sh
+/out/
+
+# Build output
+/sysmodule/out/
+/overlay/out/
+build/
+build_s1/
+build_s2/
+*.log
+*.o
+*.d
+*.elf
+*.map
+*.nacp
+*.npdm
+*.nso
+*.nro
+*.ovl
+
+# Never publish: keys, games and packages
+*.keys
+*.nsp
+*.nsz
+*.xci
+*.xcz
+*.nca
+*.tik
+*.cert
+
+# Local only, the module doesn't need these
+/alphaswitch/
+/forwarder/
+/tools/
+
+# Editors and system
+.vscode/
+.idea/
+.claude/
+*.swp
+*.kate-swp
+*~
+.DS_Store
+__pycache__/
