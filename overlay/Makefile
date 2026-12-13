@@ -43,7 +43,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:= LDN ID
 APP_AUTHOR	:= switchsysmod
-APP_VERSION	:= 2.2.0
+APP_VERSION	:= dev
 TARGET		:= ldn_id
 BUILD		:= build
 SOURCES		:= source

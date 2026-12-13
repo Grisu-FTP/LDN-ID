@@ -1,0 +1,96 @@
+# Builds every push and pull request. A push to main also publishes a release,
+# numbered by .github/next-version.sh. The zip's contents go to the SD card root.
+# Put [skip ci] in a commit message to leave one out.
+name: build
+
+on:
+  push:
+    branches: ['**'] # not for the tags that releases create
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces a running build, except on main, where it waits: two
+# builds at once would pick the same version.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      release: ${{ steps.pick.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # all tags
+      - id: pick
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            # A commit that has its release already keeps its number on a re-run.
+            version=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]\.[0-9]$' | tail -n 1 | tr -d v || true)
+            [ -n "$version" ] || version=$(git tag | .github/next-version.sh)
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    container: devkitpro/devkita64:20260219
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # Building Atmosphère's library takes most of the time, and it only changes
+      # with setup.sh. Change the prefix together with the container above.
+      - uses: actions/cache@v6
+        with:
+          path: third_party
+          key: dkp-20260219-${{ hashFiles('setup.sh') }}
+
+      - name: Set up dependencies
+        run: ./setup.sh
+
+      - name: Test and build
+        run: ./build.sh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LDN-ID-${{ needs.version.outputs.version }}
+          path: out/
+          include-hidden-files: true # the overlay is in switch/.overlays
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the tag and the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: LDN-ID-${{ needs.version.outputs.version }}
+          path: sd
+      - name: Publish
+        run: |
+          zip="$PWD/LDN-ID-$VERSION.zip"
+          (cd sd && test -f switch/.overlays/ldn_id.ovl && zip -qr "$zip" .)
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "$zip" --clobber
+          else
+            gh release create "v$VERSION" "$zip" --title "LDN ID $VERSION" --target "$GITHUB_SHA" --generate-notes
+          fi
